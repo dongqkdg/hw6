@@ -33,10 +33,13 @@ def validate_payload(payload, week_start, week_end):
     busy = []
     tasks = []
     rejected = 0
+    busy_start_limit = (week_start - timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     for item in payload["busy"]:
         try:
-            start = _datetime(item["start"], week_start, week_end)
-            end = _datetime(item["end"], week_start, week_end + timedelta(days=1))
+            start = _datetime(item["start"], busy_start_limit, week_end)
+            end = _datetime(item["end"], busy_start_limit, week_end + timedelta(days=1))
             if start >= end or end > week_end:
                 raise ValueError("invalid interval")
             busy.append((start, end))
