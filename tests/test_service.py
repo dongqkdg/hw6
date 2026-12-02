@@ -226,3 +226,16 @@ def test_llm_busy_interval_spanning_now_stays_blocked(monkeypatch):
     assert result["source"] == "llm"
     assert result["rejected_count"] == 0
     assert result["scheduled"][0]["start"] == datetime(2026, 12, 2, 15, tzinfo=KST)
+
+
+def test_rule_fallback_identifies_rejected_task_line():
+    result = build_week_plan(
+        NOW,
+        BUSY,
+        SLEEP,
+        "보고서|60|월 12:00|2\n이동 사회 과제|120|일 23:59|3x",
+        None,
+    )
+
+    assert result["rejected_count"] == 1
+    assert result["rejected_details"] == ["할 일 형식/시각 오류: 이동 사회 과제|120|일 23:59|3x"]
