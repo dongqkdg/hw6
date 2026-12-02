@@ -177,3 +177,52 @@ def test_rule_fallback_reports_unparseable_input(monkeypatch):
     assert result["rejected_count"] == 2
     assert result["scheduled"] == []
     assert result["metrics"] == {"llm_calls": 0, "llm_failures": 0, "discarded_items": 2, "fallbacks": 1}
+
+
+def test_rule_fallback_accepts_single_digit_sleep_hour():
+    result = build_week_plan(
+        datetime(2026, 12, 2, 9, tzinfo=KST),
+        "화 10:30-19:45, 목 10:30-19:45",
+        "매일 2:00-10:00",
+        "이동사회과제 | 120 | 일 23:59 | 3\n사텍과제|60|월 22:00|2\n마서프과제|60|일 23:59|1",
+        None,
+    )
+
+    assert result["rejected_count"] == 0
+    assert {item["task_id"] for item in result["scheduled"]} == {"사텍과제", "이동사회과제", "마서프과제"}
+
+
+def test_week_window_starts_today_and_rolls_weekday_deadlines_forward():
+    result = build_week_plan(
+        datetime(2026, 12, 2, 9, tzinfo=KST),
+        "화 10:30-19:45, 목 10:30-19:45",
+        "매일 02:00-10:00",
+        "월요일 과제|60|월 22:00|2",
+        None,
+    )
+
+    assert result["week_start"] == datetime(2026, 12, 2, 9, tzinfo=KST)
+    assert result["week_end"] == datetime(2026, 12, 9, 9, tzinfo=KST)
+    assert result["scheduled"][0]["task_id"] == "월요일 과제"
+    assert result["scheduled"][0]["start"] == datetime(2026, 12, 2, 10, tzinfo=KST)
+
+
+
+def test_llm_busy_interval_spanning_now_stays_blocked(monkeypatch):
+    monkeypatch.setenv("FACTCHAT_API_KEY", "fake-test-key")
+    now = datetime(2026, 12, 2, 13, tzinfo=KST)
+    payload = {
+        "busy": [{"start": "2026-12-02T12:00:00+09:00", "end": "2026-12-02T15:00:00+09:00"}],
+        "sleep": {"start": "23:00", "end": "07:00"},
+        "tasks": [{"id": "보고서", "duration_minutes": 60, "deadline": "2026-12-02T17:00:00+09:00", "priority": 2}],
+    }
+
+    def fake_post(url, *, headers, json, timeout):
+        return reply(__import__("json").dumps(payload))
+
+    client = LLMClient(fake_post, base_url="https://example.invalid/v1", model="test-model")
+    result = build_week_plan(now, "수 12:00-15:00", "매일 23:00-07:00", "보고서|60|수 17:00|2", client)
+
+    assert result["source"] == "llm"
+    assert result["rejected_count"] == 0
+    assert result["scheduled"][0]["start"] == datetime(2026, 12, 2, 15, tzinfo=KST)
