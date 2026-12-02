@@ -23,6 +23,8 @@ def run_cli(now, client, *, input_fn=input, output_fn=print):
     for item in result["unscheduled"]:
         output_fn(f"- {item['task_id']}: 배치 가능한 연속 시간이 없습니다")
     output_fn(f"무시한 입력: {result['rejected_count']}개")
+    for detail in result.get("rejected_details", []):
+        output_fn(f"입력 확인 - {detail}")
     metrics = result["metrics"]
     output_fn(
         f"LLM 호출 {metrics['llm_calls']}회 | 실패 {metrics['llm_failures']}회 | "
