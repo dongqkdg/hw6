@@ -31,6 +31,7 @@ def _rule_input(busy_text, sleep_text, tasks_text, week_start):
     busy = []
     tasks = []
     rejected = 0
+    rejected_details = []
     for part in re.split(r"[,\n]+", busy_text):
         if not part.strip():
             continue
@@ -48,6 +49,7 @@ def _rule_input(busy_text, sleep_text, tasks_text, week_start):
             busy.append((start, end))
         except ValueError:
             rejected += 1
+            rejected_details.append(f"바쁜 시간 형식/시각 오류: {part.strip()}")
 
     for part in tasks_text.splitlines():
         if not part.strip():
@@ -62,6 +64,7 @@ def _rule_input(busy_text, sleep_text, tasks_text, week_start):
             tasks.append({"id": task_id.strip(), "duration_minutes": int(duration), "deadline": _day_time(week_start, day, deadline_text), "priority": int(priority)})
         except ValueError:
             rejected += 1
+            rejected_details.append(f"할 일 형식/시각 오류: {part.strip()}")
 
     sleep = None
     match = SLEEP_PATTERN.fullmatch(sleep_text.strip())
@@ -74,7 +77,14 @@ def _rule_input(busy_text, sleep_text, tasks_text, week_start):
         sleep = (start, end)
     except ValueError:
         rejected += 1
-    return {"busy": busy, "sleep": sleep, "tasks": tasks, "rejected_count": rejected}
+        rejected_details.append(f"수면 시간 형식/시각 오류: {sleep_text.strip()}")
+    return {
+        "busy": busy,
+        "sleep": sleep,
+        "tasks": tasks,
+        "rejected_count": rejected,
+        "rejected_details": rejected_details,
+    }
 
 
 def _sleep_intervals(week_start, week_end, sleep):
@@ -119,10 +129,21 @@ def build_week_plan(now, busy_text, sleep_text, tasks_text, client=None):
         data = _rule_input(busy_text, sleep_text, tasks_text, week_start)
     busy = data["busy"] + _sleep_intervals(week_start, week_end, data["sleep"])
     result = schedule_tasks(now, busy, data["tasks"])
+    rejected_details = data.get("rejected_details", [])
+    if source == "llm" and data["rejected_count"]:
+        rejected_details = [f"LLM 응답의 무효 항목 {data['rejected_count']}개를 제외했습니다"]
     metrics = {
         "llm_calls": getattr(client, "calls", 0),
         "llm_failures": getattr(client, "failures", 0) + validation_failure,
         "discarded_items": data["rejected_count"],
         "fallbacks": int(source == "rules"),
     }
-    return {**result, "source": source, "rejected_count": data["rejected_count"], "metrics": metrics, "week_start": week_start, "week_end": week_end}
+    return {
+        **result,
+        "source": source,
+        "rejected_count": data["rejected_count"],
+        "rejected_details": rejected_details,
+        "metrics": metrics,
+        "week_start": week_start,
+        "week_end": week_end,
+    }
