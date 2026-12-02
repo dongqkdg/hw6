@@ -15,7 +15,8 @@ def run_cli(now, client, *, input_fn=input, output_fn=print):
         task_lines.append(line)
 
     result = build_week_plan(now, busy, sleep, "\n".join(task_lines), client)
-    output_fn(f"이번 주 플래너 ({result['week_start'].date()} ~ {(result['week_end'].date())})")
+    weekday = "월화수목금토일"[now.weekday()]
+    output_fn(f"오늘 {now:%Y-%m-%d} ({weekday}) 기준 플래너 ({result['week_start'].date()} ~ {result['week_end'].date()})")
     for item in sorted(result["scheduled"], key=lambda entry: entry["start"]):
         output_fn(f"{item['start']:%Y-%m-%d %H:%M} ~ {item['end']:%H:%M}  {item['task_id']}")
     output_fn("미배치")

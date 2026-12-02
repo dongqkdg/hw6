@@ -8,15 +8,21 @@ from app.quiz import validate_payload
 
 
 WEEKDAYS = {day: index for index, day in enumerate("월화수목금토일")}
-BUSY_PATTERN = re.compile(r"([월화수목금토일])\s+(\d\d:\d\d)-(\d\d:\d\d)")
-TASK_PATTERN = re.compile(r"([^|]+)\|(\d+)\|([월화수목금토일])\s+(\d\d:\d\d)\|([1-5])")
-SLEEP_PATTERN = re.compile(r"매일\s+(\d\d:\d\d)-(\d\d:\d\d)")
+BUSY_PATTERN = re.compile(r"([월화수목금토일])\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})")
+TASK_PATTERN = re.compile(r"([^|]+?)\s*\|\s*(\d+)\s*\|\s*([월화수목금토일])\s+(\d{1,2}:\d{2})\s*\|\s*([1-5])")
+SLEEP_PATTERN = re.compile(r"매일\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})")
+
+
+def _clock(value):
+    hour_text, minute_text = value.split(":")
+    return time(int(hour_text), int(minute_text))
 
 
 def _day_time(week_start, day, clock):
+    day_offset = (WEEKDAYS[day] - week_start.weekday()) % 7
     return datetime.combine(
-        (week_start + timedelta(days=WEEKDAYS[day])).date(),
-        time.fromisoformat(clock),
+        (week_start + timedelta(days=day_offset)).date(),
+        _clock(clock),
         tzinfo=week_start.tzinfo,
     )
 
@@ -62,7 +68,7 @@ def _rule_input(busy_text, sleep_text, tasks_text, week_start):
     try:
         if match is None:
             raise ValueError("invalid sleep input")
-        start, end = (time.fromisoformat(value) for value in match.groups())
+        start, end = (_clock(value) for value in match.groups())
         if start == end:
             raise ValueError("invalid sleep interval")
         sleep = (start, end)
@@ -89,11 +95,11 @@ def _sleep_intervals(week_start, week_end, sleep):
 
 
 def build_week_plan(now, busy_text, sleep_text, tasks_text, client=None):
-    """Build this week's schedule; fall back to strict local input syntax."""
+    """Build a rolling seven-day schedule; fall back to local input syntax."""
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must include timezone")
-    week_start = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
-    week_end = week_start + timedelta(days=7)
+    week_start = now
+    week_end = now + timedelta(days=7)
     source = "rules"
     data = None
     validation_failure = 0
