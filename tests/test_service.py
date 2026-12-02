@@ -177,3 +177,32 @@ def test_rule_fallback_reports_unparseable_input(monkeypatch):
     assert result["rejected_count"] == 2
     assert result["scheduled"] == []
     assert result["metrics"] == {"llm_calls": 0, "llm_failures": 0, "discarded_items": 2, "fallbacks": 1}
+
+
+def test_rule_fallback_accepts_single_digit_sleep_hour():
+    result = build_week_plan(
+        datetime(2026, 12, 2, 9, tzinfo=KST),
+        "화 10:30-19:45, 목 10:30-19:45",
+        "매일 2:00-10:00",
+        "이동사회과제 | 120 | 일 23:59 | 3\n사텍과제|60|월 22:00|2\n마서프과제|60|일 23:59|1",
+        None,
+    )
+
+    assert result["rejected_count"] == 0
+    assert {item["task_id"] for item in result["scheduled"]} == {"사텍과제", "이동사회과제", "마서프과제"}
+
+
+def test_week_window_starts_today_and_rolls_weekday_deadlines_forward():
+    result = build_week_plan(
+        datetime(2026, 12, 2, 9, tzinfo=KST),
+        "화 10:30-19:45, 목 10:30-19:45",
+        "매일 02:00-10:00",
+        "월요일 과제|60|월 22:00|2",
+        None,
+    )
+
+    assert result["week_start"] == datetime(2026, 12, 2, 9, tzinfo=KST)
+    assert result["week_end"] == datetime(2026, 12, 9, 9, tzinfo=KST)
+    assert result["scheduled"][0]["task_id"] == "월요일 과제"
+    assert result["scheduled"][0]["start"] == datetime(2026, 12, 2, 10, tzinfo=KST)
+
